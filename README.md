@@ -37,11 +37,13 @@ açıklanır. Token'lar `tailwind.config.ts` içinde `void`, `accent`, `win`,
 
 ```bash
 npm install
-Copy-Item .env.example .env   # DATABASE_URL / REDIS_URL doldur (PowerShell)
+cp .env.example .env          # macOS / Linux / Git Bash
 npx prisma generate
 npx prisma db push            # şemayı boş bir Postgres'e uygular
 npm run dev                   # http://localhost:3000
 ```
+
+PowerShell kullanıyorsanız `cp` yerine `Copy-Item .env.example .env` çalıştırın.
 
 Diğer komutlar:
 
