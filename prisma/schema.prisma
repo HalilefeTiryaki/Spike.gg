@@ -1,0 +1,262 @@
+// SPIKE.gg — Espor İstatistik Platformu
+// PostgreSQL şeması (Prisma). Kurulum: npx prisma generate && npx prisma db push
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Region {
+  EMEA
+  PACIFIC
+  AMERICAS
+  CHINA
+}
+
+enum TournamentStatus {
+  UPCOMING
+  ONGOING
+  COMPLETED
+}
+
+enum MatchStatus {
+  UPCOMING
+  LIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum SeriesFormat {
+  BO1
+  BO3
+  BO5
+}
+
+enum MapStatus {
+  PENDING
+  LIVE
+  COMPLETED
+}
+
+enum Side {
+  ATTACK
+  DEFENSE
+}
+
+enum PlayerRole {
+  DUELIST
+  INITIATOR
+  CONTROLLER
+  SENTINEL
+  FLEX
+}
+
+// ---------------------------------------------------------------------------
+// Organizasyon
+// ---------------------------------------------------------------------------
+
+model Team {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  tag       String
+  region    Region
+  logoUrl   String?
+  createdAt DateTime @default(now())
+
+  players     Player[]
+  tournaments TournamentTeam[]
+  matchesAsA  Match[]          @relation("MatchTeamA")
+  matchesAsB  Match[]          @relation("MatchTeamB")
+  wonMatches  Match[]          @relation("MatchWinner")
+  wonMaps     MatchMap[]       @relation("MapWinner")
+  playerStats PlayerMatchStat[]
+
+  @@index([region])
+}
+
+model Player {
+  id        String     @id @default(cuid())
+  slug      String     @unique
+  ign       String
+  realName  String?
+  country   String?
+  role      PlayerRole @default(FLEX)
+  teamId    String?
+  team      Team?      @relation(fields: [teamId], references: [id])
+  joinedAt  DateTime?
+  createdAt DateTime   @default(now())
+
+  stats PlayerMatchStat[]
+
+  @@index([teamId])
+  @@index([role])
+}
+
+// ---------------------------------------------------------------------------
+// Turnuva
+// ---------------------------------------------------------------------------
+
+model Tournament {
+  id        String           @id @default(cuid())
+  slug      String           @unique
+  name      String
+  region    Region
+  status    TournamentStatus @default(UPCOMING)
+  format    SeriesFormat     @default(BO3)
+  prizePool Int?
+  startDate DateTime
+  endDate   DateTime?
+  logoUrl   String?
+
+  teams   TournamentTeam[]
+  matches Match[]
+}
+
+model TournamentTeam {
+  id           String  @id @default(cuid())
+  tournamentId String
+  teamId       String
+  seed         Int?
+  placement    Int?
+  tournament   Tournament @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  team         Team       @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  @@unique([tournamentId, teamId])
+  @@index([teamId])
+}
+
+// ---------------------------------------------------------------------------
+// Maç / Seri
+// ---------------------------------------------------------------------------
+
+model Match {
+  id           String       @id @default(cuid())
+  tournamentId String
+  tournament   Tournament   @relation(fields: [tournamentId], references: [id], onDelete: Cascade)
+  teamAId      String
+  teamA        Team         @relation("MatchTeamA", fields: [teamAId], references: [id])
+  teamBId      String
+  teamB        Team         @relation("MatchTeamB", fields: [teamBId], references: [id])
+  format       SeriesFormat @default(BO3)
+  status       MatchStatus  @default(UPCOMING)
+  scheduledAt  DateTime
+  startedAt    DateTime?
+  endedAt      DateTime?
+  scoreA       Int           @default(0)
+  scoreB       Int           @default(0)
+  winnerId     String?
+  winner       Team?         @relation("MatchWinner", fields: [winnerId], references: [id])
+
+  // Bracket / ağaç gösterimi için
+  stage        String?
+  bracketRound Int?
+  bracketSlot  Int?
+
+  streamUrl String?
+
+  maps  MatchMap[]
+  stats PlayerMatchStat[]
+
+  @@index([status, scheduledAt])
+  @@index([tournamentId, bracketRound])
+  @@index([teamAId])
+  @@index([teamBId])
+}
+
+// Bir serideki tek bir harita (game). BO3 => en fazla 3 kayıt.
+model MatchMap {
+  id         String    @id @default(cuid())
+  matchId    String
+  match      Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  mapId      String
+  map        GameMap   @relation(fields: [mapId], references: [id])
+  order      Int
+  scoreA     Int       @default(0)
+  scoreB     Int       @default(0)
+  sideAFirst Side?
+  status     MapStatus @default(PENDING)
+  winnerId   String?
+  winner     Team?     @relation("MapWinner", fields: [winnerId], references: [id])
+
+  stats PlayerMatchStat[]
+
+  @@unique([matchId, order])
+  @@index([mapId])
+}
+
+// ---------------------------------------------------------------------------
+// Meta: haritalar ve ajanlar
+// ---------------------------------------------------------------------------
+
+model GameMap {
+  id    String @id @default(cuid())
+  slug  String @unique
+  name  String
+  sites Int    @default(2)
+
+  matches MatchMap[]
+}
+
+model Agent {
+  id          String     @id @default(cuid())
+  slug        String     @unique
+  name        String
+  role        PlayerRole
+  portraitUrl String?
+
+  playerStats PlayerMatchStat[]
+}
+
+// ---------------------------------------------------------------------------
+// Oyuncu istatistikleri (harita bazlı ham kayıt)
+// ---------------------------------------------------------------------------
+// KAST/AKS gibi metrikler ham veriden yeniden üretilebilir olsun diye sayaçlar
+// (roundsWithKast, firstBloods, multiKillBonus) ingest katmanında doldurulur.
+model PlayerMatchStat {
+  id         String   @id @default(cuid())
+  matchId    String
+  match      Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  matchMapId String
+  matchMap   MatchMap @relation(fields: [matchMapId], references: [id], onDelete: Cascade)
+  playerId   String
+  player     Player   @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  teamId     String
+  team       Team     @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  agentId    String?
+  agent      Agent?   @relation(fields: [agentId], references: [id])
+
+  kills     Int @default(0)
+  deaths    Int @default(0)
+  assists   Int @default(0)
+  headshots Int @default(0)
+  bodyshots Int @default(0)
+  legshots  Int @default(0)
+
+  damageDealt    Int @default(0)
+  roundsPlayed   Int @default(0)
+  roundsWithKast Int @default(0)
+
+  firstBloods    Int @default(0)
+  firstDeaths    Int @default(0)
+  plants         Int @default(0)
+  defuses        Int @default(0)
+  aces           Int @default(0)
+  multiKillBonus Int @default(0)
+
+  // Hesaplanmış değerler — okuma yolunu hızlandırmak için cache'lenir,
+  // her zaman src/lib/metrics.ts ile yeniden üretilebilir.
+  acs    Float?
+  kast   Float?
+  adr    Float?
+  rating Float?
+
+  @@unique([matchMapId, playerId])
+  @@index([playerId])
+  @@index([teamId])
+  @@index([agentId])
+}
