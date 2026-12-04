@@ -1,6 +1,5 @@
-import Link from "next/link";
-import { FEATURED_TOURNAMENT as T } from "@/lib/mock-data";
-import { SoonHint } from "./SoonHint";
+import type { TournamentView } from "@/lib/view";
+import { tournamentStatusLabel } from "@/lib/view";
 
 function Stat({
   label,
@@ -14,82 +13,92 @@ function Stat({
   return (
     <div title={purpose}>
       <div className="eyebrow">{label}</div>
-      <div className="num mt-1 text-[16px] text-white">{value}</div>
+      <div className="num mt-1 text-[26px] text-white sm:text-[32px]">{value}</div>
     </div>
   );
 }
 
-export function TournamentSpotlight() {
+export function TournamentSpotlight({
+  tournament,
+}: {
+  tournament: TournamentView;
+}) {
   return (
     <section className="card p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
-        <span className="eyebrow">{T.eyebrow}</span>
+        <span className="eyebrow truncate">Öne çıkan turnuva</span>
         <span
-          title="Turnuvanın o anki turu"
-          className="text-[11px] text-white/40"
+          title="Turnuvanın toplanan veriye göre durumu"
+          className="shrink-0 text-[11px] text-white/40"
         >
-          {T.stage}
+          {tournamentStatusLabel(tournament.status)}
+          {tournament.datesLabel ? ` · ${tournament.datesLabel}` : ""}
         </span>
       </div>
 
-      <h2 className="mt-3 text-[27px] font-extrabold leading-[0.95] tracking-[-0.03em] text-white sm:text-[33px]">
-        {T.name}
-      </h2>
-      <p className="mt-2 text-[12px] text-white/45">
-        <span title="Ev sahibi şehir">{T.location}</span>{" "}
-        <span className="text-white/20">·</span>{" "}
-        <span title="Turnuva tarih aralığı">{T.dates}</span>
-      </p>
+      <div className="mt-3 flex items-start gap-3.5">
+        <span
+          title={`${tournament.name} logosu`}
+          className="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-lg border border-white/[0.12] bg-white/[0.92] p-1"
+        >
+          {tournament.logoUrl ? (
+            <img
+              src={tournament.logoUrl}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            <span className="text-[9px] font-semibold uppercase text-white/35">
+              T
+            </span>
+          )}
+        </span>
+
+        <div className="min-w-0">
+          <h2 className="text-[24px] font-extrabold leading-[1.02] tracking-[-0.03em] text-white sm:text-[30px]">
+            {tournament.name}
+          </h2>
+          {tournament.stage && (
+            <p className="mt-1.5 truncate text-[12px] text-white/45">
+              {tournament.stage}
+            </p>
+          )}
+        </div>
+      </div>
 
       <p className="purpose mt-2.5">
-        Sezonun en büyük turnuvası: ödül havuzu, takım sayısı ve eleme yolu.
+        Toplanan maçların en yoğun olduğu turnuva: takım ve maç sayısı doğrudan
+        veri setinden, ad ve görsel kaynaktan gelir.
       </p>
 
-      <div className="mt-4 flex flex-wrap items-end justify-between gap-4 border-t border-white/[0.08] pt-4">
-        <div title="Şampiyonun alacağı toplam ödül">
-          <div className="eyebrow">Ödül havuzu</div>
-          <div className="num mt-1 text-[26px] text-white sm:text-[32px]">
-            {T.prizePool}
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Link
-            href="/bracket"
-            title="Çift eleme bracket'ini aç"
-            className="rounded-full bg-accent px-4 py-2 text-[12px] font-bold text-white transition hover:bg-accent-soft"
-          >
-            Bracket
-          </Link>
-          <button
-            type="button"
-            disabled
-            title="Takım bazlı turnuva istatistikleri yakında"
-            className="ghost-button cursor-not-allowed opacity-70"
-          >
-            Turnuva istatistikleri
-            <SoonHint />
-          </button>
-        </div>
-      </div>
-
-      <div className="mt-4 grid grid-cols-3 gap-3">
+      <div className="mt-4 grid grid-cols-2 gap-3 border-t border-white/[0.08] pt-4">
         <Stat
           label="Takım"
-          value={String(T.teams)}
-          purpose="Turnuvaya katılan takım sayısı"
+          value={String(tournament.teamCount)}
+          purpose="Veri setinde bu turnuvada görülen farklı takım sayısı"
         />
         <Stat
-          label="Oynanan maç"
-          value={String(T.matchesPlayed)}
-          purpose="Şu ana kadar oynanan maç sayısı"
-        />
-        <Stat
-          label="Harita havuzu"
-          value={String(T.mapsInPool)}
-          purpose="Turnuvada oynanabilen harita sayısı"
+          label="Maç"
+          value={String(tournament.matchCount)}
+          purpose="Veri setinde bu turnuvaya ait maç sayısı"
         />
       </div>
+
+      {tournament.href && (
+        <a
+          href={tournament.href}
+          target="_blank"
+          rel="noreferrer"
+          title={`Turnuvayı ${tournament.sourceLabel} üzerinde aç`}
+          className="mt-4 inline-flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-[12px] font-bold text-white transition hover:bg-accent-soft"
+        >
+          Turnuvayı kaynakta aç
+          <span aria-hidden>→</span>
+        </a>
+      )}
     </section>
   );
 }

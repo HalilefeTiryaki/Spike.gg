@@ -1,24 +1,42 @@
 import Link from "next/link";
-import { SoonHint } from "./SoonHint";
+import { SearchBox } from "./SearchBox";
 
 /**
- * Üst çubuk: her bağlantı nereye gittiğini `title` ile söyler, aktif sekme
- * ince vurgu çizgisiyle işaretlenir. Işıma/blur yok.
+ * Üst çubuk: tüm bölümler gerçek sayfalara gider, aktif sayfa ince vurgu
+ * çizgisiyle işaretlenir. Arama kutusu oyuncu, takım ve turnuva adıyla
+ * `/ara` sayfasına gider. Işıma/blur yok.
  */
 
-const NAV: { label: string; purpose: string; href?: string }[] = [
+const NAV: { label: string; purpose: string; href: string }[] = [
   {
     label: "Canlı",
     purpose: "Şu an oynanan maçların skoru ve harita durumu",
     href: "/",
   },
-  { label: "Maçlar", purpose: "Maç takvimi, sonuçlar ve maç detayları" },
-  { label: "Turnuvalar", purpose: "Turnuva listesi, ödül havuzu ve bracket" },
-  { label: "Takımlar", purpose: "Takım kadroları, logolar ve form durumu" },
-  { label: "Oyuncular", purpose: "Oyuncu profilleri, rating ve metrikler" },
+  {
+    label: "Maçlar",
+    purpose: "Yaklaşan, canlı ve tamamlanan bütün maçlar",
+    href: "/maclar",
+  },
+  {
+    label: "Turnuvalar",
+    purpose: "Turnuva listesi, durumları ve maç/takım sayıları",
+    href: "/turnuvalar",
+  },
+  {
+    label: "Takımlar",
+    purpose: "Takım logoları, maç sayısı ve galibiyet/mağlubiyet",
+    href: "/takimlar",
+  },
+  {
+    label: "Oyuncular",
+    purpose: "Oyuncu profilleri, rating ve metrikler",
+    href: "/oyuncular",
+  },
   {
     label: "İstatistikler",
-    purpose: "Ajan/harita meta oranları ve lig karşılaştırmaları",
+    purpose: "Ajan meta oranları, rol dağılımı ve oyuncu liderleri",
+    href: "/istatistikler",
   },
 ];
 
@@ -34,7 +52,45 @@ function LivePill({ count }: { count: number }) {
   );
 }
 
-export function Header({ liveCount }: { liveCount: number }) {
+function NavLink({
+  item,
+  active,
+  dense = false,
+}: {
+  item: (typeof NAV)[number];
+  active?: string;
+  dense?: boolean;
+}) {
+  const isActive = item.href === active;
+
+  return (
+    <Link
+      href={item.href}
+      title={item.purpose}
+      aria-current={isActive ? "page" : undefined}
+      className={`nav-link ${isActive ? "nav-link-active" : ""} ${
+        dense ? "shrink-0 whitespace-nowrap" : ""
+      }`}
+    >
+      {item.label}
+      {isActive && (
+        <span className="absolute inset-x-3 -bottom-px h-[2px] rounded-full bg-accent" />
+      )}
+    </Link>
+  );
+}
+
+export function Header({
+  liveCount,
+  active,
+  query,
+}: {
+  liveCount: number;
+  /** Aktif sayfanın yolu (örn. "/maclar"). */
+  active?: string;
+  /** Arama sayfasında kutuyu dolu tutmak için. */
+  query?: string;
+}) {
   return (
     <header className="sticky top-0 z-40 border-b border-white/[0.08] bg-void-950/85 backdrop-blur-xl">
       <div className="shell flex h-[68px] items-center gap-5">
@@ -51,87 +107,31 @@ export function Header({ liveCount }: { liveCount: number }) {
           </span>
         </Link>
 
-        <nav className="hidden items-center gap-0.5 lg:flex">
-          {NAV.map((item) =>
-            item.href ? (
-              <Link
-                key={item.label}
-                href={item.href}
-                title={item.purpose}
-                className="nav-link nav-link-active"
-              >
-                {item.label}
-                <span className="absolute inset-x-3 -bottom-px h-[2px] rounded-full bg-accent" />
-              </Link>
-            ) : (
-              <span
-                key={item.label}
-                aria-disabled="true"
-                title={`${item.purpose} — yakında`}
-                className="nav-link cursor-default"
-              >
-                {item.label}
-              </span>
-            ),
-          )}
-          <span className="ml-1.5">
-            <SoonHint />
-          </span>
+        <nav className="hidden items-center gap-0.5 xl:flex">
+          {NAV.map((item) => (
+            <NavLink key={item.href} item={item} active={active} />
+          ))}
         </nav>
 
         <div className="ml-auto flex items-center gap-3">
-          <label
-            title="Arama yakında: oyuncu, takım veya turnuva adıyla arayın"
-            className="hidden cursor-not-allowed items-center gap-2 rounded-full border border-white/[0.1] bg-white/[0.04] px-3.5 py-1.5 text-[13px] text-white/40 md:flex"
+          <SearchBox query={query} compact />
+
+          <Link
+            href="/ara"
+            title="Oyuncu, takım veya turnuva ara"
+            className="nav-link md:hidden"
           >
-            <svg
-              viewBox="0 0 24 24"
-              className="h-4 w-4"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              aria-hidden
-            >
-              <circle cx="11" cy="11" r="7" />
-              <path d="m20 20-3.5-3.5" strokeLinecap="round" />
-            </svg>
-            <input
-              type="search"
-              disabled
-              placeholder="Oyuncu, takım ara"
-              className="w-40 bg-transparent text-white/60 outline-none placeholder:text-white/30"
-            />
-          </label>
+            Ara
+          </Link>
 
           <LivePill count={liveCount} />
         </div>
       </div>
 
-      <div className="flex items-center gap-1 overflow-x-auto border-t border-white/[0.08] px-4 py-2 lg:hidden">
-        {NAV.map((item) =>
-          item.href ? (
-            <Link
-              key={item.label}
-              href={item.href}
-              title={item.purpose}
-              className="nav-link nav-link-active shrink-0 whitespace-nowrap"
-            >
-              {item.label}
-            </Link>
-          ) : (
-            <span
-              key={item.label}
-              aria-disabled="true"
-              title={`${item.purpose} — yakında`}
-              className="nav-link shrink-0 cursor-default whitespace-nowrap"
-            >
-              {item.label}
-            </span>
-          ),
-        )}
-        <span className="ml-1.5 shrink-0">
-          <SoonHint />
-        </span>
+      <div className="flex items-center gap-1 overflow-x-auto border-t border-white/[0.08] px-4 py-2 xl:hidden">
+        {NAV.map((item) => (
+          <NavLink key={item.href} item={item} active={active} dense />
+        ))}
       </div>
     </header>
   );

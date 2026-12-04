@@ -1,11 +1,12 @@
-import type { TeamRef } from "@/lib/mock-data";
+import type { TeamView } from "@/lib/view";
 
 /**
  * Rozetler kendi görselini basar — logo/ikon çizilmez:
- * - takım: `public/teams/<etiket>.png` (resmî kulüp logoları)
+ * - takım: kaynağın verdiği logo (`team.logoUrl`, örn. Liquipedia), yoksa
+ *   `public/teams/<etiket>.png`, o da yoksa nötr yer tutucu
  * - oyuncu: `public/players/<IGN>.png`
  * - ajan: `public/agents/<ajan>.png` (Valorant ajan portreleri)
- * Dosya yoksa nötr bir yer tutucu kalır; renkli/gradyanlı logo üretilmez.
+ * Renkli/gradyanlı logo üretilmez.
  */
 
 const LOGO_SIZES = {
@@ -18,11 +19,12 @@ export function TeamBadge({
   src,
   size = "sm",
 }: {
-  team: TeamRef;
+  team: TeamView;
   src?: string;
   size?: keyof typeof LOGO_SIZES;
 }) {
   const { box, pad } = LOGO_SIZES[size];
+  const image = team.logoUrl ?? src;
 
   return (
     <span
@@ -31,12 +33,15 @@ export function TeamBadge({
          okunabilsin diye beyazımsı nötr bir rozet zemini kullanılır. */
       className={`grid shrink-0 place-items-center overflow-hidden border border-white/[0.12] bg-white/[0.92] ${pad} ${box}`}
     >
-      {src ? (
+      {image ? (
         <img
-          src={src}
+          src={image}
           alt=""
           loading="lazy"
           decoding="async"
+          /* Liquipedia görselleri dış sitelerden gelen istekleri (Referer)
+             403 ile reddediyor; bu yüzden referer gönderilmez. */
+          referrerPolicy="no-referrer"
           className="h-full w-full object-contain"
         />
       ) : (
@@ -60,6 +65,7 @@ export function PlayerAvatar({ ign, src }: { ign: string; src?: string }) {
           alt=""
           loading="lazy"
           decoding="async"
+          referrerPolicy="no-referrer"
           className="h-full w-full object-cover"
         />
       ) : (
@@ -98,6 +104,7 @@ export function AgentBadge({
           alt=""
           loading="lazy"
           decoding="async"
+          referrerPolicy="no-referrer"
           className="h-full w-full object-cover"
         />
       ) : (

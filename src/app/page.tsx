@@ -1,169 +1,284 @@
-import type { ReactNode } from "react";
-import { AgentMetaList, MapMetaList } from "@/components/MetaLists";
+import Link from "next/link";
+import { GridSchedule } from "@/components/GridSchedule";
 import { Header } from "@/components/Header";
-import { Leaderboard, type LeaderboardRow } from "@/components/Leaderboard";
+import { Leaderboard } from "@/components/Leaderboard";
 import { MatchCard } from "@/components/MatchCard";
-import { NewsFeed } from "@/components/NewsFeed";
+import { AgentMetaList } from "@/components/MetaLists";
+import { EmptyNote, Panel } from "@/components/Panel";
 import { ScoreRibbon } from "@/components/ScoreRibbon";
+import { SourceStatus } from "@/components/SourceStatus";
+import { TournamentList } from "@/components/TournamentList";
+import { TeamList } from "@/components/TeamList";
 import { TournamentSpotlight } from "@/components/TournamentSpotlight";
 import {
-  AGENT_META,
-  COMPLETED_MATCHES,
-  LEADERBOARD_SEED,
-  LIVE_MATCHES,
-  MAP_META,
-  UPCOMING_MATCHES,
-} from "@/lib/mock-data";
-import { computeMetrics } from "@/lib/metrics";
-
-/** Liderlik tablosu: ham sayaçlardan metrikler hesaplanır, rating'e göre sıralanır. */
-const leaderboard: LeaderboardRow[] = LEADERBOARD_SEED.map((seed) => ({
-  ign: seed.ign,
-  team: seed.team,
-  agent: seed.agent,
-  role: seed.role,
-  metrics: computeMetrics(seed.stats),
-})).sort((a, b) => b.metrics.rating - a.metrics.rating);
+  generatedAtLabel,
+  toMatchView,
+  toPlayerRow,
+  toTeamSummary,
+  toTournamentView,
+} from "@/lib/view";
+import {
+  AGGREGATOR_REVALIDATE_SECONDS,
+  fetchAggregatedEsportsData,
+} from "@/services/aggregator";
 
 /**
- * Panel: her bölüm başlığın altında tek satırlık `purpose` taşır — bölümün
- * ne işe yaradığı görünür, kullanıcı boş bakmaz.
+ * Ana sayfa: veri statik dosyalardan değil, toplayıcı servisinden gelir.
+ * Sunucu bileşeni olarak çalışır; sayfa `revalidate` ile ISR kullanır.
  */
-function Panel({
-  title,
-  count,
-  aside,
-  purpose,
-  children,
-}: {
-  title: string;
-  count?: number;
-  aside?: string;
-  purpose: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="card">
-      <header className="card-head">
-        <div className="min-w-0">
-          <div className="flex items-baseline gap-2">
-            <h2 className="text-[12.5px] font-bold uppercase tracking-[0.16em] text-white">
-              {title}
-            </h2>
-            {typeof count === "number" && (
-              <span
-                title={`${count} kayıt`}
-                className="num text-[11px] text-white/35"
-              >
-                {count}
-              </span>
-            )}
-          </div>
-          <p className="purpose mt-1">{purpose}</p>
-        </div>
-        {aside && <span className="eyebrow shrink-0">{aside}</span>}
-      </header>
-      <div className="px-2.5 pb-2.5">{children}</div>
-    </section>
-  );
-}
+export const revalidate = 120;
 
-export default function HomePage() {
-  const featured = LIVE_MATCHES[0];
+export default async function HomePage() {
+  const data = await fetchAggregatedEsportsData();
+
+  const matches = data.matches.map((match) => toMatchView(match));
+  const live = matches.filter((match) => match.status === "LIVE");
+  const upcoming = matches
+    .filter((match) => match.status === "UPCOMING")
+    .slice(0, 6);
+  const completed = matches
+    .filter((match) => match.status === "COMPLETED")
+    .slice(0, 5);
+  const featured = live[0] ?? upcoming[0] ?? completed[0];
+
+  const players = data.players.slice(0, 8).map(toPlayerRow);
+  const tournaments = data.tournaments.map(toTournamentView);
+  const teams = data.teams.map(toTeamSummary);
+  const spotlight = tournaments[0];
+
+  /* GRID adaptörünün katkısı: aynı birleşik veri setinden kaynağa göre süzülür. */
+  const gridMatches = matches.filter((match) =>
+    match.sources.includes("grid"),
+  );
+  const gridUpcoming = gridMatches
+    .filter((match) => match.status === "UPCOMING")
+    .slice(0, 4);
+  const gridCompleted = gridMatches
+    .filter((match) => match.status === "COMPLETED")
+    .slice(0, 4);
+  const gridTournaments = tournaments
+    .filter((tournament) => tournament.sources.includes("grid"))
+    .slice(0, 4);
+  const gridHealth = data.sources.find((source) => source.id === "grid");
+  const agents = data.agents.slice(0, 5);
+  const hasAnyData = matches.length > 0 || players.length > 0;
 
   return (
     <div className="min-h-screen">
-      <Header liveCount={LIVE_MATCHES.length} />
+      <Header liveCount={live.length} active="/" />
 
       <main className="shell py-6 lg:py-8">
         {featured && <ScoreRibbon match={featured} />}
+
+        {data.stale && (
+          <div className="card card-live mt-4 flex items-start gap-3 px-4 py-3">
+            <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-accent" />
+            <p className="text-[11.5px] leading-relaxed text-white/55">
+              Kaynaklara şu an ulaşılamıyor; son başarılı veri gösteriliyor.
+              Sayfa yenilendikçe otomatik olarak tekrar denenecek.
+            </p>
+          </div>
+        )}
+
+        {!hasAnyData && (
+          <div className="card mt-4 p-5">
+            <h2 className="text-[12.5px] font-bold uppercase tracking-[0.16em] text-white">
+              Kaynaklardan veri alınamadı
+            </h2>
+            <p className="purpose mt-1.5">
+              vlr.gg ve Liquipedia şu an yanıt vermedi. Aşağıdaki kaynak
+              panelinde nedeni yazıyor; sayfa her{" "}
+              {Math.round(AGGREGATOR_REVALIDATE_SECONDS / 60)} dakikada bir
+              otomatik yeniden deneyecek.
+            </p>
+          </div>
+        )}
 
         <div className="mt-5 grid grid-cols-1 gap-5 lg:grid-cols-[330px_minmax(0,1fr)] xl:grid-cols-[330px_minmax(0,1fr)_350px]">
           {/* Sol: maç merkezi */}
           <div className="space-y-5">
             <Panel
               title="Canlı"
-              count={LIVE_MATCHES.length}
+              count={live.length}
               aside="Skor"
-              purpose="Şu an oynanan maçlar — seri skoru ve oynanan harita."
+              purpose="Şu an oynanan maçlar — kaynaktan canlı çekilen seri skoru."
             >
-              <div className="space-y-2">
-                {LIVE_MATCHES.map((match) => (
-                  <MatchCard key={match.id} match={match} />
-                ))}
-              </div>
+              {live.length > 0 ? (
+                <div className="space-y-2">
+                  {live.map((match) => (
+                    <MatchCard key={match.id} match={match} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyNote>
+                  Şu anda canlı maç yok. Sıradaki maçlar aşağıda.
+                </EmptyNote>
+              )}
             </Panel>
 
             <Panel
               title="Sıradaki"
-              count={UPCOMING_MATCHES.length}
+              count={upcoming.length}
               aside="Takvim"
-              purpose="Başlaması yakın maçlar — saat, format ve harita durumu."
+              purpose="Başlaması yakın maçlar — saat ve format kaynakta varsa gösterilir."
             >
-              <div className="space-y-2">
-                {UPCOMING_MATCHES.map((match) => (
-                  <MatchCard key={match.id} match={match} />
-                ))}
-              </div>
+              {upcoming.length > 0 ? (
+                <div className="space-y-2">
+                  {upcoming.map((match) => (
+                    <MatchCard key={match.id} match={match} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyNote>Kaynaklarda yaklaşan maç bulunamadı.</EmptyNote>
+              )}
             </Panel>
 
             <Panel
               title="Tamamlanan"
-              count={COMPLETED_MATCHES.length}
+              count={completed.length}
               aside="Arşiv"
-              purpose="Bitmiş maçlar — form ve sonuç karşılaştırması."
+              purpose="Oynanmış maçlar — takımların son formunu görmek için."
             >
-              <div className="space-y-2">
-                {COMPLETED_MATCHES.map((match) => (
-                  <MatchCard key={match.id} match={match} />
-                ))}
-              </div>
+              {completed.length > 0 ? (
+                <div className="space-y-2">
+                  {completed.map((match) => (
+                    <MatchCard key={match.id} match={match} />
+                  ))}
+                </div>
+              ) : (
+                <EmptyNote>Sonuç kaynağından maç alınamadı.</EmptyNote>
+              )}
             </Panel>
           </div>
 
-          {/* Orta: turnuva özeti + haberler */}
+          {/* Orta: turnuvadaki durum */}
           <div className="space-y-5">
-            <TournamentSpotlight />
-            <NewsFeed />
+            {spotlight && <TournamentSpotlight tournament={spotlight} />}
+
+            <Panel
+              title="Turnuvalar"
+              count={tournaments.length}
+              aside="Toplanan"
+              purpose="Maçlardan kurulan turnuva listesi — hangi turnuvada kaç maç var."
+            >
+              {tournaments.length > 0 ? (
+                <TournamentList tournaments={tournaments.slice(0, 8)} />
+              ) : (
+                <EmptyNote>
+                  Turnuva listesi maçlardan üretilir; maç verisi gelince
+                  dolacak.
+                </EmptyNote>
+              )}
+            </Panel>
+
+            <Panel
+              title="Takımlar"
+              count={teams.length}
+              aside="Maçtan"
+              purpose="Toplanan maçlardan sayılan takım özetleri — maç, galibiyet/mağlubiyet ve kazanma oranı."
+            >
+              {teams.length > 0 ? (
+                <TeamList teams={teams.slice(0, 8)} />
+              ) : (
+                <EmptyNote>
+                  Takım özeti maçlardan üretilir; maç verisi gelince dolacak.
+                </EmptyNote>
+              )}
+            </Panel>
+
+            <Panel
+              title="GRID akışı"
+              count={gridMatches.length}
+              aside="GraphQL"
+              purpose="GRID Central Data'dan gelen yaklaşan ve tamamlanan Valorant serileri ile turnuvalar — diğer panellerle aynı veri setine katılır."
+            >
+              <GridSchedule
+                upcoming={gridUpcoming}
+                completed={gridCompleted}
+                tournaments={gridTournaments}
+                health={gridHealth}
+              />
+            </Panel>
           </div>
 
-          {/* Sağ: liderlik tablosu + meta */}
+          {/* Sağ: oyuncu ve ajan */}
           <div className="space-y-5 lg:col-span-2 xl:col-span-1">
             <Panel
               title="En iyi oyuncular"
+              count={players.length}
               aside="Rating"
-              purpose="Rating sıralaması — maçı çeviren oyuncular."
+              purpose="Kaynağın dönem istatistikleri — rating sıralaması."
             >
-              <Leaderboard rows={leaderboard.slice(0, 8)} />
+              {players.length > 0 ? (
+                <Leaderboard rows={players} />
+              ) : (
+                <EmptyNote>
+                  Oyuncu istatistikleri kaynağından veri alınamadı.
+                </EmptyNote>
+              )}
             </Panel>
 
             <Panel
               title="Ajan meta"
-              aside="Seçim · Kazanma"
-              purpose="Seçim ve kazanma oranı — kompozisyon seçimi için."
+              count={agents.length}
+              aside="Seçim payı"
+              purpose="İstatistik satırlarındaki ajan seçim payı ortalaması."
             >
-              <AgentMetaList agents={AGENT_META} />
-            </Panel>
-
-            <Panel
-              title="Harita meta"
-              aside="Pick · Win · Atk"
-              purpose="Hangi harita ne kadar oynanıyor, hangi tarafta kazanılıyor."
-            >
-              <MapMetaList maps={MAP_META} />
+              {agents.length > 0 ? (
+                <AgentMetaList agents={agents} />
+              ) : (
+                <EmptyNote>
+                  Ajan meta, oyuncu istatistik satırlarından üretilir.
+                </EmptyNote>
+              )}
             </Panel>
           </div>
         </div>
+
+        {/* Toplayıcı şeffaflığı */}
+        <section id="kaynaklar" className="mt-5 scroll-mt-24">
+          <Panel
+            title="Veri kaynakları"
+            count={data.sources.length}
+            aside="Toplayıcı"
+            purpose="Hangi kaynak yanıt verdi, kaç kayıt geldi, ne kadar sürdü ve ne zaman yenilendi."
+          >
+            <SourceStatus
+              sources={data.sources}
+              generatedAt={data.generatedAt}
+              stale={data.stale}
+              mergedMatchCount={data.mergedMatchCount}
+              refreshSeconds={AGGREGATOR_REVALIDATE_SECONDS}
+            />
+          </Panel>
+        </section>
       </main>
 
       <footer className="mt-10 border-t border-white/[0.08] py-7">
-        <div className="shell flex flex-wrap items-baseline justify-between gap-2">
-          <p className="text-[11px] text-white/35">
-            SPIKE.gg — canlı skor, turnuva durumu ve oyuncu formunu tek ekranda
-            toplar.
+        <div className="shell flex flex-wrap items-baseline justify-between gap-3">
+          <p className="text-[11px] leading-relaxed text-white/35">
+            SPIKE.gg — maç, turnuva ve oyuncu verisi vlr.gg, Liquipedia ve
+            GRID&apos;den toplanır; kaynak yanıt vermezse son başarılı veri
+            gösterilir.
           </p>
-          <p className="text-[11px] text-white/25">
-            MVP · veriler örnek; canlı API entegrasyonu sonraki adımda.
+          <p className="flex flex-wrap items-center gap-2 text-[11px] text-white/25">
+            <span>Son toplama {generatedAtLabel(data.generatedAt)}</span>
+            <span className="text-white/15">·</span>
+            <Link
+              href="/bracket"
+              title="Örnek playoff bracket yerleşimi (demo veri)"
+              className="transition hover:text-white/60"
+            >
+              Örnek bracket
+            </Link>
+            <span className="text-white/15">·</span>
+            <a
+              href="/api/esports"
+              title="Toplanmış verinin JSON çıktısı"
+              className="transition hover:text-white/60"
+            >
+              JSON API
+            </a>
           </p>
         </div>
       </footer>
